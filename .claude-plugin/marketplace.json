@@ -1,0 +1,14 @@
+{
+  "name": "jqtmviyu",
+  "owner": {
+    "name": "jqtmviyu"
+  },
+  "description": "Bring Claude Code sessions in herdr-core terminals back after a reboot or crash",
+  "plugins": [
+    {
+      "name": "herdr-session-resume",
+      "source": "./plugins/herdr-session-resume",
+      "description": "Bring Claude Code sessions in herdr-core terminals back after a reboot or crash, with claude --resume"
+    }
+  ]
+}

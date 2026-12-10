@@ -1,0 +1,11 @@
+{
+  "name": "herdr-session-resume",
+  "version": "0.1.0",
+  "description": "Bring Claude Code sessions in herdr-core terminals back after a reboot or crash, with claude --resume",
+  "author": {
+    "name": "jqtmviyu",
+    "email": "jqtmviyu@gmail.com"
+  },
+  "repository": "https://github.com/jqtmviyu/herdr-claude-resume",
+  "license": "MIT"
+}
