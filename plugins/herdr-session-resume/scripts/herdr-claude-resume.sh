@@ -9,13 +9,13 @@ set -u
 
 [ -n "${OSC7577_TOKEN:-}" ] || exit 0
 
-# Claude Code runs hooks under Git Bash on Windows. ps cannot see claude.exe's
-# console there, so PowerShell attaches to that console and writes the report.
+# Claude Code runs hooks under Git Bash on Windows. The precompiled helper reads
+# the hook JSON on stdin and writes the report to claude.exe's console.
 case $(uname -s 2>/dev/null) in
   MINGW* | MSYS* | CYGWIN*)
-    command -v powershell.exe >/dev/null 2>&1 || exit 0
-    ps1=$(cygpath -w "$(dirname "$0")/herdr-claude-resume.ps1" 2>/dev/null) || exit 0
-    powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$ps1" >/dev/null 2>&1
+    exe=$(dirname "$0")/herdr-claude-resume.exe
+    [ -f "$exe" ] || exit 0
+    "$exe" >/dev/null 2>&1
     exit 0
     ;;
 esac

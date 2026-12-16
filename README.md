@@ -53,9 +53,10 @@ Restart Claude sessions that are already running so the hook registers.
   `/dev/pts/N`. Launch flags such as `--permission-mode` and `--model` survive.
 - **macOS:** uses `ps` and `shasum`; flags are not preserved because `ps` joins
   the argv with spaces. Resume still works, and `settings.json` applies.
-- **Windows:** Claude Code runs the hook under Git Bash; the hook hands the
-  report to PowerShell, which attaches to `claude.exe`'s console and writes
-  there. Launch flags survive through `CommandLineToArgvW`.
+- **Windows:** Claude Code runs the hook under Git Bash; the hook runs a small
+  precompiled helper (`herdr-claude-resume.exe`), which finds `claude.exe` up
+  the process tree, attaches to its console and writes there. Launch flags
+  survive through `CommandLineToArgvW`.
 
 ## Verify
 
@@ -94,7 +95,8 @@ plugins/herdr-session-resume/
   .claude-plugin/icon.png
   hooks/hooks.json
   scripts/herdr-claude-resume.sh
-  scripts/herdr-claude-resume.ps1
+  scripts/herdr-claude-resume.cs
+  scripts/herdr-claude-resume.exe
 tests/run.sh
 tests/e2e.sh
 ```
@@ -108,6 +110,15 @@ sh tests/run.sh
 ```
 
 They use a fake `claude` process, a fake `hc`, and a test device file.
+
+The Windows helper is a C# console app built with the .NET Framework compiler
+that ships with Windows 10/11 (from PowerShell):
+
+```powershell
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /optimize+ /platform:anycpu `
+  /out:plugins\herdr-session-resume\scripts\herdr-claude-resume.exe `
+  plugins\herdr-session-resume\scripts\herdr-claude-resume.cs
+```
 
 The end-to-end test starts a real herdr-core in its own `HC_SESSION`,
 `HC_SOCKET`, and `XDG_STATE_HOME`, so the default session is untouched. It

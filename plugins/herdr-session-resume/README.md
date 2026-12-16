@@ -51,8 +51,8 @@ plain `claude`; the first prompt updates it to `--resume <id>`.
 
 - Linux/WSL: the exact argv is read from `/proc`, so `--permission-mode`,
   `--model`, `--settings`, and similar flags survive.
-- Windows: PowerShell reads the command line and splits it with
-  `CommandLineToArgvW`, so the same flags survive.
+- Windows: the helper reads the command line from `claude.exe` and splits it
+  with `CommandLineToArgvW`, so the same flags survive.
 - macOS: `ps` joins the argv with spaces, so flags are not kept; settings in
   `~/.claude/settings.json` still apply.
 
@@ -78,9 +78,9 @@ It should show `claude.session=<id>`. The core's `terminals.json` should show
 - A core restart within seconds while the agent is still exiting can lose the
   agent ([herdr-core#550](https://github.com/herdrdev/herdr-core/issues/550)).
 - Exiting Claude, closing a pane, and `hc kill` are final.
-- Windows writes through `AttachConsole` / `CONOUT$`. The PowerShell and C#
-  blocks here are syntax- and compile-checked; try the console path once in a
-  native Windows Claude Code terminal before relying on it there.
+- Windows requires Git Bash for Claude Code hooks and the .NET Framework 4
+  runtime, which ships with Windows 10/11; the helper writes through
+  `AttachConsole` / `CONOUT$`.
 
 ## Debug
 
