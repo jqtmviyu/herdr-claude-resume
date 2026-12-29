@@ -28,7 +28,10 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p "$TMP/bin" "$TMP/state" "$TMP/config" "$TMP/work"
-cp /bin/sh "$TMP/bin/claude"
+cat >"$TMP/bin/claude" <<'EOF'
+#!/bin/sh
+exec -a claude /bin/sh "$@"
+EOF
 chmod +x "$TMP/bin/claude"
 printf 'x\n' >"$TMP/transcript"
 SID=0d6f3c4e-8a1b-4c2d-9e3f-5a6b7c8d9e0f

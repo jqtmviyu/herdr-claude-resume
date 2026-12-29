@@ -108,7 +108,8 @@ add_arg() {
 add_arg "$bin"
 
 # Linux/WSL exposes the exact argv in /proc. macOS has no /proc and ps joins the
-# args, so flags are not kept there; settings.json still applies on resume.
+# args with spaces, so read them via KERN_PROCARGS2 with the system perl instead;
+# that returns the NUL-separated argv vector and keeps spaces inside one arg.
 args_file=
 cleanup_args=
 if [ -n "${HERDR_CLAUDE_RESUME_CMDLINE_FILE:-}" ]; then
@@ -117,6 +118,47 @@ elif [ -r "/proc/$owner/cmdline" ]; then
   args_file=$(mktemp "${TMPDIR:-/tmp}/herdr-claude-resume.XXXXXX") || exit 0
   cleanup_args=$args_file
   tr '\0' '\n' <"/proc/$owner/cmdline" >"$args_file" 2>/dev/null || :
+fi
+
+if [ -z "$args_file" ] && [ "$(uname -s 2>/dev/null)" = Darwin ]; then
+  perl_bin=/usr/bin/perl
+  [ -x "$perl_bin" ] || perl_bin=$(command -v perl 2>/dev/null || true)
+  if [ -n "$perl_bin" ]; then
+    tmp_args=$(mktemp "${TMPDIR:-/tmp}/herdr-claude-resume.XXXXXX") || exit 0
+    if "$perl_bin" - "$owner" >"$tmp_args" 2>/dev/null <<'EOF'
+use strict;
+use warnings;
+# SYS_sysctl is 202 on both x86_64 and arm64 macOS; KERN_PROCARGS2 is (1, 49).
+my $mib = pack("iii", 1, 49, $ARGV[0]);
+my $lenbuf = pack("Q", 0);
+syscall(202, $mib, 3, 0, $lenbuf, 0, 0) == 0 or exit 1;
+my $len = unpack("Q", $lenbuf);
+$len > 4 && $len < 4194304 or exit 1;
+my $buf = "\0" x $len;
+syscall(202, $mib, 3, $buf, $lenbuf, 0, 0) == 0 or exit 1;
+$len = unpack("Q", $lenbuf);
+my $nargc = unpack("i", substr($buf, 0, 4));
+$nargc >= 1 && $nargc < 65536 or exit 1;
+# After argc comes exec_path NUL, NUL padding, then argc NUL-terminated args.
+my $tail = substr($buf, 4, $len - 4);
+my $nul = index($tail, "\0");
+$nul >= 0 or exit 1;
+my $rest = substr($tail, $nul + 1);
+$rest =~ s/^\0+//;
+my @parts = split(/\0/, $rest, -1);
+@parts >= $nargc or exit 1;
+my @argv = @parts[0 .. $nargc - 1];
+# Newline-separated output cannot round-trip an arg that itself has a newline.
+for my $arg (@argv) { index($arg, "\n") < 0 or exit 1; }
+print "$_\n" for @argv;
+EOF
+    then
+      args_file=$tmp_args
+      cleanup_args=$tmp_args
+    else
+      rm -f "$tmp_args"
+    fi
+  fi
 fi
 
 if [ -n "$args_file" ]; then

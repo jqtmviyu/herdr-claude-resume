@@ -14,8 +14,13 @@ export HERDR_CLAUDE_RESUME_DEVICE="$TMP/device"
 
 BIN="$TMP/bin"
 mkdir -p "$BIN"
-# A process named claude for the hook to find above it.
-cp "$(command -v sh)" "$BIN/claude"
+# A process named claude for the hook to find above it. exec -a sets comm to
+# claude on macOS too, where a copied /bin/sh is killed on exec.
+cat >"$BIN/claude" <<'EOF'
+#!/bin/sh
+exec -a claude /bin/sh "$@"
+EOF
+chmod +x "$BIN/claude"
 cat >"$BIN/hc" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >>"$HC_LOG"
@@ -114,12 +119,47 @@ HERDR_CLAUDE_RESUME_CMDLINE_FILE="$TMP/cmdline" under_claude "$json"
 [ ! -e "$HERDR_CLAUDE_RESUME_DEVICE" ] || fail "bad session id wrote a report"
 pass "bad session id is ignored"
 
-# 7. The macOS path has no /proc; a report without flags is still valid.
+# 7. An owner whose argv cannot be read still reports --resume without flags.
 reset
 json=$(make_json "$SID" SessionStart /work/project "$TMP/transcript")
-HERDR_CLAUDE_RESUME_OWNER=999999 under_claude "$json"
+unset HERDR_CLAUDE_RESUME_CMDLINE_FILE
+export HERDR_CLAUDE_RESUME_OWNER=999999
+under_claude "$json"
+unset HERDR_CLAUDE_RESUME_OWNER
 want=$(printf '%s\n--resume\n%s' "$BIN/claude" "$SID")
 [ "$(argv)" = "$want" ] || fail "no-flag argv is wrong: $(argv | tr '\n' ' ')"
-pass "no flags still reports --resume"
+pass "unreadable argv still reports --resume"
+
+# 8. Read argv from the live process (no CMDLINE_FILE): /proc on Linux,
+#    KERN_PROCARGS2 via perl on macOS. Spaces inside a value must survive.
+if [ "$(uname -s)" = Darwin ] || [ -r /proc/self/cmdline ]; then
+  reset
+  mkdir -p "$TMP/dir with space"
+  cat >"$TMP/live-owner.pl" <<'EOF'
+#!/usr/bin/perl
+open(my $fh, '>', "$ARGV[0].pid") or die $!;
+print $fh "$$\n";
+close $fh;
+shift @ARGV;
+exec { '/usr/bin/perl' } 'claude', '-e', 'select undef, undef, undef, 30', '--', @ARGV;
+EOF
+  /usr/bin/perl "$TMP/live-owner.pl" "$TMP/live" --settings "$TMP/dir with space/settings.wb3.json" \
+    --model=opus --add-dir "$TMP/extra dir" -r old-id >/dev/null 2>&1 &
+  live_pid=$!
+  trap 'kill "${live_pid:-}" 2>/dev/null || true; rm -rf "$TMP"' EXIT
+  i=0
+  while [ "$i" -lt 50 ] && [ ! -s "$TMP/live.pid" ]; do sleep 0.1; i=$((i + 1)); done
+  live_pid=$(cat "$TMP/live.pid" 2>/dev/null || true)
+  [ -n "$live_pid" ] || fail "live process did not start"
+  export HERDR_CLAUDE_RESUME_OWNER=$live_pid
+  under_claude "$json"
+  unset HERDR_CLAUDE_RESUME_OWNER
+  kill "$live_pid" 2>/dev/null || true
+  wait "$live_pid" 2>/dev/null || true
+  want=$(printf '%s\n--settings\n%s\n--model=opus\n--add-dir\n%s\n--resume\n%s' \
+    "$BIN/claude" "$TMP/dir with space/settings.wb3.json" "$TMP/extra dir" "$SID")
+  [ "$(argv)" = "$want" ] || fail "live argv is wrong: $(argv | tr '\n' ' ')"
+  pass "live process argv keeps --settings path with spaces"
+fi
 
 printf 'all tests passed\n'

@@ -53,8 +53,9 @@ plain `claude`; the first prompt updates it to `--resume <id>`.
   `--model`, `--settings`, and similar flags survive.
 - Windows: the helper reads the command line from `claude.exe` and splits it
   with `CommandLineToArgvW`, so the same flags survive.
-- macOS: `ps` joins the argv with spaces, so flags are not kept; settings in
-  `~/.claude/settings.json` still apply.
+- macOS: the hook reads the exact argv through `sysctl(KERN_PROCARGS2)` using
+  the built-in `/usr/bin/perl` (no extra dependencies), so the same flags
+  survive there too.
 
 Only a small whitelist of launch flags is kept; prompts, old session ids, and
 `-r` / `--resume` / `--continue` are dropped before `--resume <id>` is added.
@@ -90,7 +91,7 @@ needed in normal use:
 - `HERDR_CLAUDE_RESUME_DEVICE`: write the report to this file instead of the tty.
 - `HERDR_CLAUDE_RESUME_OWNER`: use this pid instead of finding `claude`.
 - `HERDR_CLAUDE_RESUME_CMDLINE_FILE`: read a newline-separated argv from this
-  file instead of `/proc`.
+  file instead of `/proc` or `sysctl(KERN_PROCARGS2)`.
 
 ## Uninstall
 

@@ -51,8 +51,9 @@ Restart Claude sessions that are already running so the hook registers.
 
 - **Linux / WSL:** reads the exact argv from `/proc` and writes to
   `/dev/pts/N`. Launch flags such as `--permission-mode` and `--model` survive.
-- **macOS:** uses `ps` and `shasum`; flags are not preserved because `ps` joins
-  the argv with spaces. Resume still works, and `settings.json` applies.
+- **macOS:** reads the exact argv with the system `perl` via `sysctl`
+  (`KERN_PROCARGS2`) and uses `shasum`. Launch flags such as `--settings` and
+  `--model` survive, including paths containing spaces.
 - **Windows:** Claude Code runs the hook under Git Bash; the hook runs a small
   precompiled helper (`herdr-claude-resume.exe`), which finds `claude.exe` up
   the process tree, attaches to its console and writes there. Launch flags
